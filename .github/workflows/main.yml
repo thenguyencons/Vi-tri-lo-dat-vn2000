@@ -1,0 +1,166 @@
+name: Build APK & Deploy GitHub Pages (Vị trí lô đất VN2000)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy-pages:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Locate www folder
+        id: find_www
+        run: |
+          if [ -f "www/index.html" ]; then
+            echo "dir=www" >> "$GITHUB_OUTPUT"
+          elif [ -f "index.html" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            FOUND=$(find . -maxdepth 3 -name "index.html" -print -quit)
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload web app
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ steps.find_www.outputs.dir }}
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-apk:
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Locate project root
+        id: find_root
+        run: |
+          if [ -f "package.json" ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            FOUND=$(find . -maxdepth 3 -name "package.json" -print -quit)
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Install Capacitor & Generate Android project
+        working-directory: ${{ steps.find_root.outputs.dir }}
+        run: |
+          npm install --no-audit --no-fund
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
+      - name: Configure Android permissions & Adaptive Icon
+        working-directory: ${{ steps.find_root.outputs.dir }}
+        run: |
+          python3 - << 'EOF'
+          import os
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              xml = f.read()
+          entries = [
+              '    <uses-permission android:name="android.permission.INTERNET" />',
+              '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />',
+              '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />',
+              '    <uses-permission android:name="android.permission.CAMERA" />',
+              '    <uses-feature android:name="android.hardware.camera" android:required="false" />',
+              '    <uses-feature android:name="android.hardware.location.gps" android:required="false" />',
+          ]
+          missing = [e for e in entries if e.strip() not in xml]
+          if missing:
+              xml = xml.replace("<application", "\n".join(missing) + "\n\n    <application", 1)
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          bg_xml = "android/app/src/main/res/values/ic_launcher_background.xml"
+          if os.path.exists(bg_xml):
+              with open(bg_xml, "w", encoding="utf-8") as f:
+                  f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#2563EB</color>\n</resources>\n')
+          EOF
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow || true
+          python3 - << 'EOF'
+          import os
+          try:
+              from PIL import Image
+              src = "www/icons/icon-512.png"
+              if os.path.exists(src):
+                  img = Image.open(src).convert("RGBA")
+                  for folder, px in {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96, "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}.items():
+                      out_dir = os.path.join("android/app/src/main/res", folder)
+                      if os.path.isdir(out_dir):
+                          r = img.resize((px, px), Image.LANCZOS)
+                          r.save(os.path.join(out_dir, "ic_launcher.png"))
+                          r.save(os.path.join(out_dir, "ic_launcher_round.png"))
+                  for folder, px in {"mipmap-mdpi": 108, "mipmap-hdpi": 162, "mipmap-xhdpi": 216, "mipmap-xxhdpi": 324, "mipmap-xxxhdpi": 432}.items():
+                      out_dir = os.path.join("android/app/src/main/res", folder)
+                      if os.path.isdir(out_dir):
+                          canvas = Image.new("RGBA", (px, px), (37, 99, 235, 255))
+                          inner = int(px * 0.68)
+                          off = (px - inner) // 2
+                          icon = img.resize((inner, inner), Image.LANCZOS)
+                          canvas.paste(icon, (off, off), icon)
+                          canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+          except Exception as e:
+              print("Icon skipped:", e)
+          EOF
+
+      - name: Sync & Build Android APK
+        working-directory: ${{ steps.find_root.outputs.dir }}
+        run: |
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "${{ github.workspace }}/ViTriLoDat_VN2000_Android.apk"
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ViTriLoDat_VN2000_Android_APK
+          path: ViTriLoDat_VN2000_Android.apk
+          retention-days: 30

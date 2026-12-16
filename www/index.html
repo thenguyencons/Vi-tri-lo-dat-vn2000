@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Vị trí lô đất VN2000</title>
+
+  <!-- PWA & Mobile Native Meta Tags (Android + iPhone) -->
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Vị trí lô đất VN2000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+
+  <!-- Bundled Local Leaflet CSS (works offline & fast in APK/PWA) -->
+  <link rel="stylesheet" href="./vendor/leaflet.css" />
+  <link rel="stylesheet" href="./css/mobile.css" />
+</head>
+<body>
+  <div class="mobile-shell">
+    <!-- Top App Bar -->
+    <header class="top-bar">
+      <div class="top-brand">
+        <img src="./icons/icon-192.png" alt="Logo" class="top-logo" />
+        <div>
+          <div class="top-title">Vị trí lô đất VN2000</div>
+          <div class="top-sub">Tra cứu ranh đất &amp; dẫn đường GPS</div>
+        </div>
+      </div>
+      <button type="button" id="btnInstallApp" class="install-pill">⬇ Cài App</button>
+    </header>
+
+    <!-- Main Screen Host -->
+    <main class="screen-host">
+      <!-- ===== SCREEN 1: CHUYỂN ĐỔI ===== -->
+      <section id="screenConvert" class="scroll-screen">
+        <div class="sub-tabs" role="tablist">
+          <button type="button" class="sub-tab active" data-subtab="vn2000">
+            <span class="sub-tab-main">VN2000 &rarr; WGS84</span>
+            <span class="sub-tab-sub">(Tọa độ sổ &rarr; Map)</span>
+          </button>
+          <button type="button" class="sub-tab" data-subtab="wgs84">
+            <span class="sub-tab-main">WGS84 &rarr; VN2000</span>
+            <span class="sub-tab-sub">(Tọa độ map &rarr; Sổ)</span>
+          </button>
+        </div>
+
+        <!-- Step 1: Province Selector -->
+        <div class="card">
+          <div class="card-title-row">
+            <div class="step-label">
+              <span class="step-num">1</span>
+              <span>Tỉnh / Thành phố</span>
+            </div>
+          </div>
+
+          <div class="province-combobox" id="provinceCombobox">
+            <button type="button" class="province-trigger" id="provinceTrigger">
+              <div>
+                <div class="province-selected-main" id="provinceDisplayName">TP. Hồ Chí Minh — TP.HCM (cũ)</div>
+                <div class="province-selected-meta mono" id="provinceDisplayMeridian">KTT: 105°45' (105.75°) • Múi 3°</div>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+            <div class="province-dropdown" id="provinceDropdown">
+              <div class="province-search-wrap">
+                <input type="text" id="provinceSearch" class="province-search-input" placeholder="Gõ tên tỉnh (vd: Phú Quốc, Kiên Giang, Hà Nội...)" autocomplete="off" />
+              </div>
+              <div class="province-list" id="provinceList"></div>
+            </div>
+          </div>
+
+          <div id="meridianSiblingsBox" class="sibling-meridians hidden">
+            <div class="sibling-meridians-title" id="meridianSiblingsTitle"></div>
+            <div class="sibling-meridians-chips" id="meridianSiblingsChips"></div>
+          </div>
+
+          <details class="advanced-details">
+            <summary>Múi chiếu (Mặc định Múi 3° dùng cho Sổ đỏ)</summary>
+            <div class="zone-radio-group">
+              <label class="zone-radio"><input type="radio" name="zoneWidth" value="3" checked /><span>Múi 3° (Sổ đỏ)</span></label>
+              <label class="zone-radio"><input type="radio" name="zoneWidth" value="6" /><span>Múi 6°</span></label>
+            </div>
+          </details>
+        </div>
+
+        <!-- Sub-panel 1A: VN2000 -> WGS84 -->
+        <div id="panelVn2000">
+          <div class="card">
+            <div class="card-title-row">
+              <div class="step-label">
+                <span class="step-num">2</span>
+                <span>Tọa độ lô đất</span>
+                <span id="cornerCountBadge" class="badge-count">0 / 200</span>
+              </div>
+              <button type="button" class="chip-btn" id="btnOpenOcr">📷 Quét sổ đỏ</button>
+            </div>
+            <p class="hint-text">
+              Nhập <strong>1 góc</strong> để tìm nhanh vị trí, hoặc nhập <strong>từ 3 góc trở lên</strong> (tối đa 200 góc) để vẽ ranh thửa &amp; tính diện tích.
+            </p>
+
+            <div class="coord-table-head">
+              <span>Góc</span>
+              <span>Tọa độ X (m)</span>
+              <span>Tọa độ Y (m)</span>
+              <span style="text-align:center;">+ / ×</span>
+            </div>
+            <div id="coordRows" class="coord-rows"></div>
+
+            <div class="table-toolbar">
+              <button type="button" class="btn btn-sm btn-ghost" id="btnAddRow">+1 góc</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnAdd5Rows">+5 góc</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnToggleBulk">Dán nhiều góc</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnImportCoordFile">TXT/CSV</button>
+              <input type="file" id="coordFileInput" accept=".txt,.csv,.tsv,text/plain" class="hidden" />
+              <button type="button" class="btn btn-sm btn-ghost" id="btnSwapXY">X↔Y</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btnClearRows">Xóa hết</button>
+            </div>
+
+            <div id="bulkPanel" class="bulk-panel">
+              <p class="hint-text" style="margin-bottom:6px;">Dán danh sách tọa độ (mỗi dòng 1 góc <code>X  Y</code> từ Zalo/Excel):</p>
+              <textarea id="bulkTextarea" class="bulk-textarea" placeholder="1139191.13  436079.31&#10;1139181.58  436094.56"></textarea>
+              <div class="table-toolbar" style="margin-top:8px;">
+                <button type="button" class="btn btn-sm btn-primary" id="btnApplyBulk">Áp dụng</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btnCancelBulk">Đóng</button>
+              </div>
+            </div>
+
+            <div id="inputAlert" class="alert alert-warn"></div>
+
+            <button type="button" class="btn btn-primary btn-full" id="btnConvert">
+              🔍 Tìm vị trí &amp; Mở bản đồ vệ tinh
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-panel 1B: WGS84 -> VN2000 -->
+        <div id="panelWgs84" class="hidden">
+          <div class="card">
+            <div class="card-title-row">
+              <div class="step-label">
+                <span class="step-num">2</span>
+                <span>Tọa độ Google Maps (WGS-84)</span>
+              </div>
+            </div>
+            <p class="hint-text">Dán tọa độ <code>Vĩ độ, Kinh độ</code> từ Google Maps, hoặc bấm <strong>Chạm chọn trên bản đồ</strong>.</p>
+            <input type="text" id="wgsInput" class="text-input mono" placeholder="vd: 10.30088975, 103.91818497" />
+            <div id="wgsAlert" class="alert alert-error"></div>
+            <button type="button" class="btn btn-primary btn-full" id="btnConvertReverse">
+              Chuyển sang tọa độ VN-2000
+            </button>
+            <div id="wgsResultBox" class="hidden" style="margin-top:12px;padding:11px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
+              <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;">KẾT QUẢ VN-2000</div>
+              <div class="mono" style="font-size:16px;font-weight:800;" id="wgsOutX">X: —</div>
+              <div class="mono" style="font-size:16px;font-weight:800;" id="wgsOutY">Y: —</div>
+              <div class="table-toolbar" style="margin-top:8px;">
+                <button type="button" class="btn btn-sm btn-ghost" id="btnCopyVn2000">Sao chép X, Y</button>
+                <a id="btnReverseGmaps" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-emerald">Chỉ đường Google Maps</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== SCREEN 2 & 3: FULL-SCREEN INTERACTIVE MAP (Used by Bản đồ & Đo đạc) ===== -->
+      <section id="screenMap" class="map-screen">
+        <div id="map"></div>
+
+        <!-- Top Floating Map Pills -->
+        <div class="map-top-pills">
+          <button type="button" class="map-pill active" id="btnMapLayerToggle">🛰️ Vệ tinh</button>
+          <button type="button" class="map-pill" id="btnGpsTrack">📍 GPS</button>
+          <button type="button" class="map-pill" id="btnOpenLegendMap">📖 Chú giải</button>
+          <button type="button" class="map-pill" id="btnOpenPlanningMap">🗺️ Q.Hoạch <span id="mapPlanningCount">(0)</span></button>
+        </div>
+
+        <!-- Right Floating Round Controls + Vertical Opacity Slider -->
+        <div class="map-right-stack">
+          <button type="button" class="map-round-btn" id="btnFitBounds" title="Thu gọn vào lô đất">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+          </button>
+          <div id="opacityControl" class="opacity-control hidden">
+            <span class="opacity-val mono" id="opacityPercentLabel">75%</span>
+            <div class="opacity-slider-wrap">
+              <input type="range" id="planningOpacitySlider" class="opacity-slider" min="0" max="100" value="75" aria-label="Độ mờ lớp quy hoạch" />
+            </div>
+          </div>
+        </div>
+
+        <!-- ĐO ĐẠC Mode Floating Overlays (visible only when activeTab === 'measure') -->
+        <div id="measureTopDrawer" class="measure-top-drawer hidden">
+          <div class="measure-summary-row">
+            <span id="measureSummaryText">Chạm bản đồ để chấm điểm đo...</span>
+            <button type="button" class="chip-btn" id="btnToggleMeasureList" style="padding:3px 8px;font-size:11px;flex-shrink:0;">Danh sách (0)</button>
+          </div>
+          <div id="measurePointsScroll" class="measure-points-scroll hidden"></div>
+        </div>
+
+        <div id="measureSubBar" class="measure-sub-bar hidden">
+          <button type="button" class="btn btn-sm btn-ghost" id="btnMeasureUndo" style="flex:1;background:rgba(255,255,255,0.95);">↩ Hoàn tác</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="btnMeasureToVn2000" style="flex:1;background:rgba(255,255,255,0.95);">→ Bảng VN2000</button>
+        </div>
+
+        <div id="measureBottomBar" class="measure-bottom-bar hidden">
+          <button type="button" class="btn btn-emerald" id="btnMeasureSave">Lưu điểm</button>
+          <button type="button" class="btn btn-indigo" id="btnMeasureReset">Bắt đầu lại</button>
+        </div>
+
+        <!-- Native Collapsible Bottom Sheet: THÔNG TIN THỬA ĐẤT (visible in Bản đồ mode when plot exists) -->
+        <div id="mapBottomSheet" class="bottom-sheet peek hidden">
+          <div class="bottom-sheet-handle-bar" id="sheetHandleBar">
+            <div class="sheet-pill"></div>
+            <div class="sheet-header-row">
+              <div>
+                <div class="sheet-title" id="sheetTitle">Thông tin lô đất</div>
+                <div class="sheet-address" id="sheetAddress">Đang tra cứu địa chỉ hành chính...</div>
+              </div>
+              <button type="button" class="chip-btn" id="btnToggleSheetExpand">Chi tiết ⌃</button>
+            </div>
+          </div>
+
+          <div class="sheet-body">
+            <!-- Primary 1-Tap Action Row (Always visible in Peek mode!) -->
+            <div class="sheet-cta-row">
+              <a id="btnGmapsDir" href="#" target="_blank" rel="noopener" class="btn btn-emerald">
+                🧭 Chỉ đường
+              </a>
+              <button type="button" class="btn btn-outline-primary" id="btnNativeShare">
+                Chia sẻ
+              </button>
+              <button type="button" class="btn btn-ghost" id="btnSavePlot" title="Lưu lô đất">
+                💾
+              </button>
+            </div>
+
+            <!-- Expandable Full Details -->
+            <div class="sheet-expandable">
+              <div id="resultWarn" class="alert alert-warn"></div>
+
+              <div id="geomSection" class="hidden">
+                <div class="stats-grid">
+                  <div class="stat-box">
+                    <div class="stat-label">Diện tích</div>
+                    <div class="stat-value mono" id="statArea">—</div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-label">Chu vi</div>
+                    <div class="stat-value mono" id="statPerimeter">—</div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-label">Số góc</div>
+                    <div class="stat-value mono" id="statVertices">—</div>
+                  </div>
+                </div>
+
+                <div id="areaCompareBox" class="area-compare-box hidden">
+                  <label style="font-size:12px;font-weight:600;" for="soDoAreaInput">Diện tích sổ đỏ (m²):</label>
+                  <input type="text" inputmode="decimal" id="soDoAreaInput" class="area-compare-input" placeholder="vd: 108.0" />
+                  <span id="areaCompareResult" class="area-compare-result hidden"></span>
+                </div>
+              </div>
+
+              <div class="sheet-toggles">
+                <label class="toggle-chip"><input type="checkbox" id="toggleEdgeLabels" checked /><span>Chiều dài cạnh</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleAreaLabel" checked /><span>Diện tích</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleCornerNumbers" checked /><span>Số góc</span></label>
+                <label class="toggle-chip"><input type="checkbox" id="toggleSavedOverlay" /><span>Thửa đã lưu</span></label>
+              </div>
+
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px 11px;margin-bottom:10px;">
+                <div style="font-size:10.5px;font-weight:700;color:#64748b;">TỌA ĐỘ GOOGLE MAPS (WGS-84)</div>
+                <div class="mono" style="font-size:13.5px;font-weight:800;margin-top:2px;" id="coordOutputDecimal">—</div>
+                <div class="mono" style="font-size:11.5px;color:#475569;" id="coordOutputDms">—</div>
+                <div class="table-toolbar" style="margin-top:8px;">
+                  <button type="button" class="btn btn-sm btn-ghost" id="btnCopyCoords">Sao chép</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btnCopyZalo">Gửi Zalo</button>
+                  <a id="btnAppleMaps" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-ghost">Apple Maps</a>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btnExportKml">Xuất KML</button>
+                </div>
+              </div>
+
+              <div id="edgesTableSection" class="hidden">
+                <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:5px;">Chi tiết cạnh (chạm 1 dòng để hiện mũi tên hướng mặt tiền):</div>
+                <div class="edges-table-wrap">
+                  <table class="edges-table">
+                    <thead>
+                      <tr>
+                        <th>Cạnh</th>
+                        <th id="thEdgeDir">Hướng mặt tiền</th>
+                        <th style="text-align:right;">Dài (m)</th>
+                      </tr>
+                    </thead>
+                    <tbody id="edgesTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== SCREEN 4: QUY HOẠCH ===== -->
+      <section id="screenPlanning" class="scroll-screen hidden">
+        <div class="card">
+          <div class="card-title-row">
+            <div class="step-label"><span>Chồng lớp Quy hoạch &amp; Bản vẽ</span></div>
+            <button type="button" class="chip-btn" id="btnOpenLegendSide">📖 Chú giải</button>
+          </div>
+          <p class="hint-text">Nạp file <strong>.KML / .KMZ / .GeoJSON</strong> (từ CAD2GE) hoặc <strong>ảnh bản đồ Quy hoạch (JPG/PNG)</strong> để căn khớp 2 góc chồng lên ảnh vệ tinh.</p>
+          <input type="file" id="planningFileInput" accept=".kml,.kmz,.geojson,.json,image/jpeg,image/png,image/webp" multiple class="hidden" />
+          <button type="button" class="btn btn-outline-primary btn-full" id="btnPickPlanningFile" style="margin-top:0;">
+            + Nạp file KML / KMZ / GeoJSON / Ảnh Quy hoạch
+          </button>
+
+          <details class="advanced-details" style="margin-top:10px;">
+            <summary>+ Gắn URL bản đồ Quy hoạch riêng (XYZ Tile / WMS)</summary>
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:7px;">
+              <input type="text" id="customLayerName" class="text-input" placeholder="Tên lớp (vd: Quy hoạch SDĐ 2030)" />
+              <div class="zone-radio-group" style="margin-top:0;">
+                <label class="zone-radio"><input type="radio" name="customLayerType" value="xyz" checked /><span>XYZ Tile</span></label>
+                <label class="zone-radio"><input type="radio" name="customLayerType" value="wms" /><span>WMS</span></label>
+              </div>
+              <input type="text" id="customLayerUrl" class="text-input" placeholder="https://.../tiles/{z}/{x}/{y}.png" />
+              <input type="text" id="customLayerWmsLayers" class="text-input hidden" placeholder="Tên lớp WMS (layers=...)" />
+              <button type="button" class="btn btn-sm btn-primary" id="btnAddCustomLayer">Thêm lớp bản đồ</button>
+            </div>
+          </details>
+
+          <div id="planningLayerList" class="planning-layer-list" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row"><div class="step-label"><span>Soi Quy hoạch tại đúng tọa độ</span></div></div>
+          <p class="hint-text" id="planningPortalHint">Nhập tọa độ lô đất ở tab Chuyển đổi để mở trực tiếp tại đúng vị trí.</p>
+          <div id="planningQuickLinks" class="portal-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title-row"><div class="step-label"><span>Chọn Tỉnh / Thành tra cứu Quy hoạch</span></div></div>
+          <input type="text" id="planningProvinceSearch" class="province-search-input" placeholder="Tìm tỉnh/thành..." autocomplete="off" style="margin-bottom:8px;" />
+          <div id="planningProvinceDir" class="planning-prov-dir"></div>
+        </div>
+      </section>
+
+      <!-- ===== SCREEN 5: ĐÃ LƯU ===== -->
+      <section id="screenSaved" class="scroll-screen hidden">
+        <div class="card">
+          <div class="card-title-row"><div class="step-label"><span>Danh sách lô đất đã lưu</span></div></div>
+          <p class="hint-text">Chạm <strong>Xem bản đồ</strong> hoặc <strong>Chỉ đường</strong> để dẫn đường ngay tới lô đất đã lưu.</p>
+          <div class="table-toolbar" style="margin-top:0;margin-bottom:10px;">
+            <button type="button" class="btn btn-sm btn-ghost" id="btnBackupSaved">Sao lưu JSON</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnImportSaved">Khôi phục JSON</button>
+            <input type="file" id="importSavedFile" accept=".json,application/json" class="hidden" />
+          </div>
+          <div id="savedList" class="saved-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed 5-Tab Bottom Navigation Bar -->
+    <nav class="bottom-nav" role="tablist">
+      <button type="button" class="nav-item active" data-tab="convert">
+        <span class="nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+        </span>
+        <span>Chuyển đổi</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="map">
+        <span class="nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+        </span>
+        <span>Bản đồ</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="measure">
+        <span class="nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></svg>
+        </span>
+        <span>Đo đạc</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="planning">
+        <span class="nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></svg>
+          <span id="navPlanningBadge" class="nav-badge" data-count="0">0</span>
+        </span>
+        <span>Quy hoạch</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="saved">
+        <span class="nav-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+          <span id="navSavedBadge" class="nav-badge" data-count="0">0</span>
+        </span>
+        <span>Đã lưu</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- OCR Camera & Gallery Modal -->
+  <div id="ocrModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">📷 Quét tọa độ từ Sổ đỏ</div>
+        <button type="button" class="modal-close" id="btnCloseOcr">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="camera-btn-grid">
+          <button type="button" class="btn btn-primary" id="btnOcrCamera">📷 Chụp camera</button>
+          <button type="button" class="btn btn-outline-primary" id="btnOcrGallery">🖼️ Chọn ảnh sẵn</button>
+        </div>
+        <input type="file" id="ocrCameraInput" accept="image/*" capture="environment" class="hidden" />
+        <input type="file" id="ocrGalleryInput" accept="image/*" class="hidden" />
+
+        <div id="ocrPreviewWrap" class="hidden" style="text-align:center;">
+          <p class="hint-text" style="margin-bottom:6px;text-align:left;">
+            Dùng ngón tay kéo khoanh gọn <strong>riêng bảng tọa độ (Điểm, X, Y)</strong> rồi bấm <strong>Quét vùng đã khoanh</strong>:
+          </p>
+          <div id="ocrCropStage" class="ocr-crop-stage">
+            <img id="ocrPreviewImg" class="ocr-preview-img" alt="Ảnh sổ đỏ" draggable="false" />
+            <div id="ocrCropBox" class="ocr-crop-box hidden"></div>
+          </div>
+          <div class="table-toolbar" style="justify-content:center;margin-top:8px;">
+            <button type="button" class="btn btn-sm btn-primary" id="btnRunOcrCrop">🔍 Quét vùng đã khoanh</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnRunOcrFull">Quét toàn ảnh</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnResetCrop">Chọn lại</button>
+          </div>
+        </div>
+
+        <div id="ocrProgress" class="hidden" style="display:none;flex-direction:column;gap:5px;">
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+            <span id="ocrStatusText">Đang xử lý...</span>
+            <span id="ocrPercentText" class="mono">0%</span>
+          </div>
+          <div class="progress-track"><div id="ocrProgressFill" class="progress-fill"></div></div>
+        </div>
+
+        <div id="ocrResultWrap" class="hidden">
+          <div id="ocrFoundSummary" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:9px;font-size:12.5px;margin-bottom:8px;"></div>
+          <div class="coord-table-head">
+            <span>Đỉnh</span><span>Tọa độ X</span><span>Tọa độ Y</span><span style="text-align:center;">+ / ×</span>
+          </div>
+          <div id="ocrReviewRows" class="coord-rows" style="max-height:200px;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btnCancelOcr">Đóng</button>
+        <button type="button" class="btn btn-primary hidden" id="btnApplyOcr">Áp dụng &amp; Xem bản đồ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legend Modal -->
+  <div id="legendModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">📖 Chú giải màu Quy hoạch đất</div>
+        <button type="button" class="modal-close" id="btnCloseLegend">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="legendSearchInput" class="province-search-input" placeholder="Tìm mã hoặc loại đất (ONT, ODT, CLN, DGT...)" autocomplete="off" />
+        <div id="legendList" class="legend-list" style="max-height:55dvh;overflow-y:auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnDoneLegend">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install Guide Modal (for iPhone Safari & Android) -->
+  <div id="installModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">📲 Cài App ra màn hình chính điện thoại</div>
+        <button type="button" class="modal-close" id="btnCloseInstall">&times;</button>
+      </div>
+      <div class="modal-body" style="font-size:13.5px;line-height:1.55;">
+        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:11px;padding:11px;">
+          <strong>🍎 Trên iPhone / iPad (Safari):</strong>
+          <ol style="margin:6px 0 0 18px;padding:0;">
+            <li>Mở link ứng dụng này bằng trình duyệt <strong>Safari</strong>.</li>
+            <li>Chạm biểu tượng <strong>Chia sẻ (ô vuông có mũi tên lên ⬆)</strong> ở thanh dưới cùng.</li>
+            <li>Kéo xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> &rarr; bấm <strong>Thêm</strong>.</li>
+          </ol>
+        </div>
+        <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:11px;padding:11px;">
+          <strong>🤖 Trên Android (Chrome / Samsung Internet):</strong>
+          <ol style="margin:6px 0 0 18px;padding:0;">
+            <li>Mở link ứng dụng này bằng trình duyệt <strong>Chrome</strong>.</li>
+            <li>Bấm dấu <strong>⋮ (3 chấm)</strong> ở góc trên phải &rarr; chọn <strong>"Cài đặt ứng dụng"</strong> hoặc <strong>"Thêm vào màn hình chính"</strong>.</li>
+          </ol>
+        </div>
+        <p class="hint-text" style="margin:0;">Sau khi thêm, icon <strong>Vị trí lô đất VN2000</strong> sẽ nằm ngay trên màn hình chính và mở toàn màn hình như ứng dụng thật!</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnDoneInstall">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Local Bundled Scripts -->
+  <script src="./vendor/leaflet.js"></script>
+  <script src="./js/vn2000.js"></script>
+  <script src="./js/planning.js"></script>
+  <script src="./js/mobile-app.js"></script>
+</body>
+</html>

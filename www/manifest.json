@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Vị trí lô đất VN2000",
+  "short_name": "Vị trí lô đất VN2000",
+  "description": "Chuyển đổi tọa độ VN-2000 sang Google Maps, vẽ ranh giới lô đất, đo đạc, quét sổ đỏ OCR và dẫn đường tận nơi.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

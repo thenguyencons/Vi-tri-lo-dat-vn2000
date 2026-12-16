@@ -1,0 +1,17 @@
+{
+  "appId": "com.vn2000.mapfinder",
+  "appName": "Vị trí lô đất VN2000",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#ffffff"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#ffffff"
+  }
+}
